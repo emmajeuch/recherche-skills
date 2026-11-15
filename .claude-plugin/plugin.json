@@ -1,0 +1,25 @@
+{
+  "name": "recherche-skills",
+  "version": "0.2.0",
+  "description": "A search band above the prompt: find one of your skills or agents by a word or a theme and insert it in the prompt. Read-only, nothing sent online. French interface.",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "emmajeuch"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/emmajeuch/recherche-skills",
+  "userConfig": {
+    "skills_catalogue": {
+      "type": "string",
+      "title": "Skills catalogue (optional)",
+      "description": "Absolute path to a Markdown file whose tables list skills as | name | what it does | when | where |. Empty: the descriptions of the SKILL.md files in ~/.claude/skills are used.",
+      "default": ""
+    },
+    "agents_catalogue": {
+      "type": "string",
+      "title": "Agents catalogue (optional)",
+      "description": "Absolute path to a Markdown file whose tables list agents as | name | what it does | when |. Agents in ~/.claude/agents and in the project's .claude/agents are always included.",
+      "default": ""
+    }
+  }
+}

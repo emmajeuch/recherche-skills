@@ -1,0 +1,11 @@
+{
+  "name": "recherche-skills",
+  "owner": { "name": "emmajeuch" },
+  "plugins": [
+    {
+      "name": "recherche-skills",
+      "source": "./",
+      "description": "A search band above the prompt to find your skills and agents and insert them in the prompt."
+    }
+  ]
+}
