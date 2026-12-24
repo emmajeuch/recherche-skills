@@ -3,9 +3,9 @@
   "owner": { "name": "emmajeuch" },
   "plugins": [
     {
-      "name": "recherche-skills",
+      "name": "barre-emma",
       "source": "./",
-      "description": "A search band above the prompt to find your skills and agents and insert them in the prompt."
+      "description": "One band above the prompt: plan limits, context, cache state, search for your skills and agents, and recommendations based on your message and the conversation."
     }
   ]
 }

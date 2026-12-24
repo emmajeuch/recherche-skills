@@ -1,5 +1,11 @@
+barre-emma reprend le code de deux mods, tous deux sous licence MIT :
+- ribbon 1.0.0, par Jay E | RoboNuggets (https://github.com/robonuggets/ribbon) ;
+- recherche-skills 0.2.0, par emmajeuch (https://github.com/emmajeuch/recherche-skills).
+La police Outfit, dans hooks/font.ts, est sous SIL Open Font License 1.1.
+
 MIT License
 
+Copyright (c) 2026 Jay E | RoboNuggets (robonuggets.com)
 Copyright (c) 2026 emmajeuch
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

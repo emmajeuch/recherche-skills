@@ -1,13 +1,12 @@
 {
-  "name": "recherche-skills",
+  "name": "barre-emma",
   "version": "0.2.0",
-  "description": "A search band above the prompt: find one of your skills or agents by a word or a theme and insert it in the prompt. Read-only, nothing sent online. French interface.",
+  "description": "Une seule bande au-dessus de la saisie : limites 5 h et 7 j, contexte, cache, recherche de skills et d'agents, et recommandation d'après ton message et la conversation.",
   "types": "./types/index.d.ts",
   "author": {
     "name": "emmajeuch"
   },
   "license": "MIT",
-  "repository": "https://github.com/emmajeuch/recherche-skills",
   "userConfig": {
     "skills_catalogue": {
       "type": "string",
@@ -20,6 +19,13 @@
       "title": "Agents catalogue (optional)",
       "description": "Absolute path to a Markdown file whose tables list agents as | name | what it does | when |. Agents in ~/.claude/agents and in the project's .claude/agents are always included.",
       "default": ""
+    },
+    "recommandations": {
+      "type": "boolean",
+      "title": "Recommendations",
+      "description": "When you pause while typing, Haiku reads your draft and the end of the conversation and recommends up to three of your skills or agents. Uses a little of your plan each time. Off: only word matching, no model call.",
+      "default": true
     }
-  }
+  },
+  "repository": "https://github.com/emmajeuch/recherche-skills"
 }
