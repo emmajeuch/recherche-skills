@@ -109,6 +109,12 @@ const compacter = async ($: EngineInterface, brouillon: string): Promise<void> =
   await update($, compaction, () => fin)
 }
 
+/** Garde le brouillon pour la recommandation ; la bande se redessine quand il change. */
+const suivre = async ($: EngineInterface, texte: string): Promise<void> => {
+  const debut = texte.slice(0, 4000)
+  if (norm(debut).trim() !== norm(await read($, draft)).trim()) await update($, draft, () => debut)
+}
+
 const ENVOYER = 'Envoyer quand même'
 const COMPACTER = "Compacter d'abord"
 const ANNULER = 'Annuler'
@@ -191,10 +197,15 @@ export const register: Register = (on, options) => {
     return r
   })
 
-  on('prompt.change', async ($, e, next) => {
+  // La frappe arrive par prompt.edit ; prompt.change ne dit que le reste (envoi, historique, texte écrit par un mod).
+  on('prompt.edit', async ($, e, next) => {
     const r = await next(e)
-    if (norm(e.text).trim() !== norm(await read($, draft)).trim()) await update($, draft, () => e.text)
+    await suivre($, r.text)
     return r
+  }).catch(($, e, next) => next(e)) // la bande ne retient jamais une touche
+  on('prompt.change', async ($, e, next) => {
+    await suivre($, e.text)
+    return next(e)
   })
 
   // Garde-fou : un message tapé par la personne qui relirait 100 000 tokens ou plus sur un cache froid.
@@ -257,7 +268,7 @@ export const register: Register = (on, options) => {
     const stored = await read($, fold)
     // La carte du cache est un dessin : pas de carte dans le terminal.
     const carteOuverte = Svg !== null && view !== null && (stored && stored.mode === mode ? stored.open : cold)
-    // Un seul bouton : Hide replie tout sur les jauges, Show rouvre tout (recherche et carte).
+    // Un seul bouton : Hide replie la carte et les jauges sur une ligne, Show les rouvre. La recherche reste.
     const ouvert = !cachee || carteOuverte
     const basculer = async () => {
       await update($, isHidden, () => ouvert)
@@ -455,64 +466,61 @@ export const register: Register = (on, options) => {
     }
 
     // ---------- Recherche de skills et d'agents ----------
-    let recherche = null
-    if (!cachee) {
-      const liste = await obtenir($, reglages).catch(() => []) // sans liste, les jauges restent
-      const q = await read($, query)
-      const enCherche = q.trim().length > 0
-      const conseils = !enCherche && conseille
-        ? recommander(liste, await read($, draft), await lireConversation($).catch(() => ''))
-        : []
-      const resultats: (Entree & Partial<Conseil>)[] = enCherche ? chercher(liste, q, 6) : conseils
-      const n = await read($, vidages)
-      const largeur = Math.max(30, columns - 8)
-      const titre = (r: Entree) => (r.type === 'agent' ? `agent ${r.nom}` : r.commande ? `/${r.nom}` : r.nom)
-      // Une commande ne marche qu'en tête du message : le nom passe devant ce qui est déjà écrit.
-      const ecrire = async (r: Entree) => {
-        const nom = r.type === 'agent' ? `utilise l'agent ${r.nom}` : r.commande ? `/${r.nom}` : `utilise le skill ${r.nom}`
-        const dedans = (await $.prompt.read()).text.trim()
-        if (dedans === nom || dedans.startsWith(`${nom} `)) return
-        // Déjà une commande en tête : une deuxième devant elle la casserait.
-        if (dedans.startsWith('/')) return void (await $.prompt.fill({ text: `${dedans} ${nom} `, mode: 'replace' }))
-        await $.prompt.fill({ text: `${nom} ${dedans}`, mode: 'replace' })
-      }
-      // Champ non contrôlé : on ne lui renvoie jamais `value`, sinon un redessin en retard
-      // remettrait des lettres déjà effacées. « Effacer » le recrée vide sous une autre clé.
-      const vider = async () => { await update($, query, () => ''); await update($, vidages, x => x + 1) }
-      recherche = (
-        <Box key="recherche" flexDirection="column" paddingX={1}>
-          <Box flexDirection="row" flexWrap="wrap" alignItems="center">
-            {isWide ? contexte : null}
-            {isWide ? boutonCompacter : null}
-            {isWide ? phrase : null}
-            <Box key="titre" flexShrink={0} marginRight={1}><Text color={TEXT} bold>SKILLS</Text></Box>
-            <Box key="champ" width={isWide ? '50%' : '70%'} marginRight={1}>
-              <Input key={n ? `q${n}` : 'q'} placeholder="un mot : RGPD, logo, bug, slides, partiel…" submitLabel="⌕"
-                onInput={v => { void update($, query, () => v) }}
-                onSubmit={v => { void update($, query, () => v) }} />
-            </Box>
-            {enCherche ? <Button key="vider" label="Effacer" onPress={vider} /> : null}
-          </Box>
-          {conseils.length ? <Text color={TEXT} bold>RECOMMANDÉ pour ton message</Text> : null}
-          {enCherche && !resultats.length ? <Text color={YELLOW}>Rien pour « {q.trim()} » · essaie : relire, jeu, cours, site…</Text> : null}
-          {resultats.map(r => (
-            <Box key={`${r.type}-${r.nom}`} flexDirection="row" gap={1} alignItems="flex-start" marginTop={1}>
-              <Box minWidth={24} flexShrink={0}>
-                <Button key={`r-${r.type}-${norm(r.nom)}`} label={titre(r)} onPress={() => ecrire(r)} />
-              </Box>
-              <Box flexDirection="column" flexShrink={1}>
-                <Text color={TEXT} wrap="wrap">
-                  <Text color={r.type === 'agent' ? YELLOW : ORANGE} bold>{r.type === 'agent' ? 'AGENT ' : 'SKILL '}</Text>
-                  {r.usage.slice(0, largeur * 2)}
-                </Text>
-                {r.pourquoi ? <Text color={VERT} wrap="wrap">{`pourquoi · ${r.pourquoi}`}</Text>
-                  : r.quand ? <Text color={MUTED} wrap="truncate-end">{`quand · ${r.quand}`.slice(0, largeur)}</Text> : null}
-              </Box>
-            </Box>
-          ))}
-        </Box>
-      )
+    const liste = await obtenir($, reglages).catch(() => []) // sans liste, les jauges restent
+    const q = await read($, query)
+    const enCherche = q.trim().length > 0
+    const conseils = !enCherche && conseille
+      ? recommander(liste, await read($, draft), await lireConversation($).catch(() => ''))
+      : []
+    const resultats: (Entree & Partial<Conseil>)[] = enCherche ? chercher(liste, q, 6) : conseils
+    const n = await read($, vidages)
+    const largeur = Math.max(30, columns - 8)
+    const titre = (r: Entree) => (r.type === 'agent' ? `agent ${r.nom}` : r.commande ? `/${r.nom}` : r.nom)
+    // Une commande ne marche qu'en tête du message : le nom passe devant ce qui est déjà écrit.
+    const ecrire = async (r: Entree) => {
+      const nom = r.type === 'agent' ? `utilise l'agent ${r.nom}` : r.commande ? `/${r.nom}` : `utilise le skill ${r.nom}`
+      const dedans = (await $.prompt.read()).text.trim()
+      if (dedans === nom || dedans.startsWith(`${nom} `)) return
+      // Déjà une commande en tête : une deuxième devant elle la casserait.
+      if (dedans.startsWith('/')) return void (await $.prompt.fill({ text: `${dedans} ${nom} `, mode: 'replace' }))
+      await $.prompt.fill({ text: `${nom} ${dedans}`, mode: 'replace' })
     }
+    // Champ non contrôlé : on ne lui renvoie jamais `value`, sinon un redessin en retard
+    // remettrait des lettres déjà effacées. « Effacer » le recrée vide sous une autre clé.
+    const vider = async () => { await update($, query, () => ''); await update($, vidages, x => x + 1) }
+    const recherche = (
+      <Box key="recherche" flexDirection="column" paddingX={1}>
+        <Box flexDirection="row" flexWrap="wrap" alignItems="center">
+          {isWide && !cachee ? contexte : null}
+          {isWide && !cachee ? boutonCompacter : null}
+          {isWide && !cachee ? phrase : null}
+          <Box key="titre" flexShrink={0} marginRight={1}><Text color={TEXT} bold>SKILLS</Text></Box>
+          <Box key="champ" width={isWide ? '50%' : '70%'} marginRight={1}>
+            <Input key={n ? `q${n}` : 'q'} placeholder="un mot : RGPD, logo, bug, slides, partiel…" submitLabel="⌕"
+              onInput={v => { void update($, query, () => v) }}
+              onSubmit={v => { void update($, query, () => v) }} />
+          </Box>
+          {enCherche ? <Button key="vider" label="Effacer" onPress={vider} /> : null}
+        </Box>
+        {conseils.length ? <Text color={TEXT} bold>RECOMMANDÉ pour ton message</Text> : null}
+        {enCherche && !resultats.length ? <Text color={YELLOW}>Rien pour « {q.trim()} » · essaie : relire, jeu, cours, site…</Text> : null}
+        {resultats.map(r => (
+          <Box key={`${r.type}-${r.nom}`} flexDirection="row" gap={1} alignItems="flex-start" marginTop={1}>
+            <Box minWidth={24} flexShrink={0}>
+              <Button key={`r-${r.type}-${norm(r.nom)}`} label={titre(r)} onPress={() => ecrire(r)} />
+            </Box>
+            <Box flexDirection="column" flexShrink={1}>
+              <Text color={TEXT} wrap="wrap">
+                <Text color={r.type === 'agent' ? YELLOW : ORANGE} bold>{r.type === 'agent' ? 'AGENT ' : 'SKILL '}</Text>
+                {r.usage.slice(0, largeur * 2)}
+              </Text>
+              {r.pourquoi ? <Text color={VERT} wrap="wrap">{`pourquoi · ${r.pourquoi}`}</Text>
+                : r.quand ? <Text color={MUTED} wrap="truncate-end">{`quand · ${r.quand}`.slice(0, largeur)}</Text> : null}
+            </Box>
+          </Box>
+        ))}
+      </Box>
+    )
 
     return (
       <Box flexDirection="column" backgroundColor={BG}>

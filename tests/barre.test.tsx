@@ -61,6 +61,7 @@ function moteur(on: Hooks, r: Reglage = {}) {
   on('prompt.read', () => ({ value: { text: r.brouillon ?? 'mon brouillon', cursor: 0 } }) as never)
   on('prompt.fill', (_, e) => { vu.remplis.push(e.text); return { isFilled: r.saisie ?? true } as never })
   on('prompt.change', (_, e) => ({ text: e.text }) as never)
+  on('prompt.edit', (_, e) => ({ text: e.text.slice(0, e.start) + e.inputText + e.text.slice(e.end), cursor: e.start + e.inputText.length }) as never)
   on('session.messages', () => ({ value: [{ role: 'user', text: 'je prépare mon partiel de finance', toolUses: [] }, { role: 'assistant', text: 'D\'accord.', toolUses: [] }] }) as never)
   on('model.complete', (_, e) => { vu.demandes.push(`${e.model}|${e.system}|${e.prompt}`); return { value: r.modele?.() ?? { isAnswered: false, reason: 'aborted' } } as never })
   on('prompt.submit', (_, e) => { vu.entres.push(e.text); return { text: e.text } })
@@ -128,7 +129,7 @@ test('limites : ce qui reste, 7D avant 5H, sur toutes les largeurs', async ($, o
   }
 })
 
-test('cache chaud : replié sur le badge ; Hide replie tout, Show rouvre tout', OPTS, async ($, on) => {
+test('cache chaud : replié sur le badge ; Hide garde la recherche, Show rouvre la carte', OPTS, async ($, on) => {
   moteur(on)
   await demarrer($, TIEDE)
   const b = await $.ui.mount({ ...BANDE, surface: 'desktop' })
@@ -139,7 +140,7 @@ test('cache chaud : replié sur le badge ; Hide replie tout, Show rouvre tout', 
   expect((await b.find({ key: 'bascule' }))?.props.label).toBe('Hide')
 
   await b.press({ key: 'bascule' })
-  expect(await b.find({ key: 'q' })).toBeUndefined()
+  expect(await b.find({ key: 'q' })).toBeDefined()
   expect(await b.find({ key: 'card' })).toBeUndefined()
   expect(await b.find({ text: '82% left' })).toBeDefined()
   expect(await b.find({ text: '77% plein' })).toBeDefined()
@@ -206,7 +207,10 @@ test('recherche : skill par commande, agent, synonyme, rien, Effacer', OPTS, asy
 
 // ---------- Recommandation ----------
 
-const taper = ($: Moteur, text: string) => ($.prompt as unknown as { change: (e: unknown) => Promise<unknown> }).change({ text, origin: { kind: 'composer' } })
+// Comme l'app : la frappe arrive par prompt.edit, l'envoi vide la saisie par prompt.change.
+type Saisie = { edit: (e: unknown) => Promise<unknown>; change: (e: unknown) => Promise<unknown> }
+const taper = ($: Moteur, inputText: string) => ($.prompt as unknown as Saisie).edit({ origin: { kind: 'composer' }, text: '', cursor: 0, start: 0, end: 0, inputText })
+const vider = ($: Moteur) => ($.prompt as unknown as Saisie).change({ text: '', cursor: 0, origin: { kind: 'clear' } })
 const CONV = 'je prépare mon partiel de finance'
 const PRET = 'aide-moi à préparer demain'
 
@@ -240,7 +244,7 @@ test('recommandation : suit le message et la conversation sans appeler de modèl
   expect(await b.find({ text: /la conversation : « partiel »/ })).toBeDefined()
   await b.press({ key: 'r-agent-cours' })
   expect(vu.remplis).toEqual([`utilise l'agent cours ${PRET}`])
-  await taper($, '') // envoyé
+  await vider($) // envoyé
   expect(await b.find({ text: /RECOMMANDÉ/ })).toBeUndefined()
   expect(vu.demandes).toEqual([])
   await b.unmount()

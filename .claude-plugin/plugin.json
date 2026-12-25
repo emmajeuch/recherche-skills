@@ -1,6 +1,6 @@
 {
   "name": "barre-emma",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Une seule bande au-dessus de la saisie : limites 5 h et 7 j, contexte, cache, recherche de skills et d'agents, et recommandation d'après ton message et la conversation.",
   "types": "./types/index.d.ts",
   "author": {
