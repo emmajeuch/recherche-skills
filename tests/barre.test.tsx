@@ -140,13 +140,18 @@ test('cache chaud : replié sur le badge ; Hide garde la recherche, Show rouvre 
   expect((await b.find({ key: 'bascule' }))?.props.label).toBe('Hide')
 
   await b.press({ key: 'bascule' })
+  expect(await b.find({ key: 'recherche-ligne' })).toBeDefined() // sur la ligne de WARM
   expect(await b.find({ key: 'q' })).toBeDefined()
+  await taper($, 'vérifie le RGPD de mon site')
+  expect(await b.find({ text: /RECOMMANDÉ/ })).toBeDefined() // et le conseil dessous
+  await vider($)
   expect(await b.find({ key: 'card' })).toBeUndefined()
   expect(await b.find({ text: '82% left' })).toBeDefined()
   expect(await b.find({ text: '77% plein' })).toBeDefined()
   expect((await b.find({ key: 'bascule' }))?.props.label).toBe('Show')
 
   await b.press({ key: 'bascule' })
+  expect(await b.find({ key: 'recherche-ligne' })).toBeUndefined()
   expect(await b.find({ key: 'q' })).toBeDefined()
   expect(await b.find({ key: 'card' })).toBeDefined()
   expect((await b.findAll({ type: 'Button' })).filter(x => x.props.label === 'Hide' || x.props.label === 'Show').length).toBe(1)

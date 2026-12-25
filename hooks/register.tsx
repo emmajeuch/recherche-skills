@@ -271,6 +271,8 @@ export const register: Register = (on, options) => {
     // Un seul bouton : Hide replie la carte et les jauges sur une ligne, Show les rouvre. La recherche reste.
     const ouvert = !cachee || carteOuverte
     const basculer = async () => {
+      // Le champ change de place, donc repart vide : la recherche en cours s'efface avec lui.
+      await update($, query, () => '')
       await update($, isHidden, () => ouvert)
       await update($, fold, () => ({ mode, open: !ouvert }))
     }
@@ -394,77 +396,6 @@ export const register: Register = (on, options) => {
         ]
       : [<Text key="left" color={hue} bold>{` ${restant}m left`}</Text>]
 
-    let rows
-    if (kind === 'wide') {
-      rows = (
-        <Box key="row" flexDirection="row" flexWrap="wrap" paddingX={1} alignItems="center">
-          {label}
-          {usage}
-          {cachee ? contexte : null}
-          {view && !carteOuverte ? (
-            <Box key="inline" flexDirection="row" flexShrink={0} marginRight={2} alignItems="center">
-              {badge}
-              {summary}
-            </Box>
-          ) : null}
-          {cachee ? boutonCompacter : null}
-          {cachee ? phrase : null}
-          {grow}
-          {bouton}
-        </Box>
-      )
-    } else if (kind === 'stacked') {
-      rows = (
-        <Box key="row" flexDirection="row" flexWrap="wrap" paddingX={1}>
-          {label}
-          {usage}
-          {contexte}
-          {view && !carteOuverte ? (
-            <Box key="block" flexDirection="column" flexShrink={0} marginRight={2}>
-              <Box flexDirection="row" alignItems="center">{badge}</Box>
-              <Text color={hue} bold>{cold ? `${view.idle} idle` : `${restant}m left`}</Text>
-              {mine ? (
-                <Box flexDirection="row">
-                  <Text color={TEXT} bold>{usd(costOf(mine, mode, view.tokens))}</Text>
-                  <Text color={MUTED}> next</Text>
-                </Box>
-              ) : null}
-            </Box>
-          ) : null}
-          {boutonCompacter}
-          {phrase}
-          {grow}
-          {bouton}
-        </Box>
-      )
-    } else {
-      rows = [
-        <Box key="row" flexDirection="row" flexWrap="wrap" paddingX={1}>
-          {label}
-          {usage}
-          {contexte}
-        </Box>,
-        <Box key="cache" flexDirection="row" flexWrap="wrap" paddingX={1} alignItems="center">
-          {badge}
-          {summary}
-          {boutonCompacter}
-          {phrase}
-          {grow}
-          {bouton}
-        </Box>,
-      ]
-    }
-
-    let card = null
-    if (carteOuverte && Svg && view) {
-      const c = cardSvg(view, kind, bandPx(columns))
-      card = (
-        <Box key="card" flexDirection="row">
-          <Svg source={c.source} alt={c.alt} width={c.w} height={c.h} isInteractive={kind !== 'tight'} />
-        </Box>
-      )
-    }
-
     // ---------- Recherche de skills et d'agents ----------
     const liste = await obtenir($, reglages).catch(() => []) // sans liste, les jauges restent
     const q = await read($, query)
@@ -488,20 +419,101 @@ export const register: Register = (on, options) => {
     // Champ non contrôlé : on ne lui renvoie jamais `value`, sinon un redessin en retard
     // remettrait des lettres déjà effacées. « Effacer » le recrée vide sous une autre clé.
     const vider = async () => { await update($, query, () => ''); await update($, vidages, x => x + 1) }
+    // Repliée, la recherche passe sur la ligne du cache, à côté de WARM ; sinon elle a sa ligne.
+    const champ = [
+      <Box key="titre" flexShrink={0} marginRight={1}><Text color={TEXT} bold>SKILLS</Text></Box>,
+      <Box key="champ" marginRight={1} {...(ouvert ? { width: isWide ? '50%' : '70%' } : { flexGrow: 1, minWidth: 16 })}>
+        <Input key={n ? `q${n}` : 'q'} placeholder="un mot : RGPD, logo, bug, slides, partiel…" submitLabel="⌕"
+          onInput={v => { void update($, query, () => v) }}
+          onSubmit={v => { void update($, query, () => v) }} />
+      </Box>,
+      enCherche ? <Button key="vider" label="Effacer" onPress={vider} /> : null,
+    ]
+    const suite = ouvert ? grow : (
+      <Box key="recherche-ligne" flexDirection="row" flexGrow={1} flexShrink={1} minWidth={32} alignItems="center">{champ}</Box>
+    )
+
+    let rows
+    if (kind === 'wide') {
+      rows = (
+        <Box key="row" flexDirection="row" flexWrap="wrap" paddingX={1} alignItems="center">
+          {label}
+          {usage}
+          {cachee ? contexte : null}
+          {view && !carteOuverte ? (
+            <Box key="inline" flexDirection="row" flexShrink={0} marginRight={2} alignItems="center">
+              {badge}
+              {summary}
+            </Box>
+          ) : null}
+          {cachee ? boutonCompacter : null}
+          {cachee ? phrase : null}
+          {suite}
+          {bouton}
+        </Box>
+      )
+    } else if (kind === 'stacked') {
+      rows = (
+        <Box key="row" flexDirection="row" flexWrap="wrap" paddingX={1}>
+          {label}
+          {usage}
+          {contexte}
+          {view && !carteOuverte ? (
+            <Box key="block" flexDirection="column" flexShrink={0} marginRight={2}>
+              <Box flexDirection="row" alignItems="center">{badge}</Box>
+              <Text color={hue} bold>{cold ? `${view.idle} idle` : `${restant}m left`}</Text>
+              {mine ? (
+                <Box flexDirection="row">
+                  <Text color={TEXT} bold>{usd(costOf(mine, mode, view.tokens))}</Text>
+                  <Text color={MUTED}> next</Text>
+                </Box>
+              ) : null}
+            </Box>
+          ) : null}
+          {boutonCompacter}
+          {phrase}
+          {suite}
+          {bouton}
+        </Box>
+      )
+    } else {
+      rows = [
+        <Box key="row" flexDirection="row" flexWrap="wrap" paddingX={1}>
+          {label}
+          {usage}
+          {contexte}
+        </Box>,
+        <Box key="cache" flexDirection="row" flexWrap="wrap" paddingX={1} alignItems="center">
+          {badge}
+          {summary}
+          {boutonCompacter}
+          {phrase}
+          {suite}
+          {bouton}
+        </Box>,
+      ]
+    }
+
+    let card = null
+    if (carteOuverte && Svg && view) {
+      const c = cardSvg(view, kind, bandPx(columns))
+      card = (
+        <Box key="card" flexDirection="row">
+          <Svg source={c.source} alt={c.alt} width={c.w} height={c.h} isInteractive={kind !== 'tight'} />
+        </Box>
+      )
+    }
+
     const recherche = (
       <Box key="recherche" flexDirection="column" paddingX={1}>
-        <Box flexDirection="row" flexWrap="wrap" alignItems="center">
-          {isWide && !cachee ? contexte : null}
-          {isWide && !cachee ? boutonCompacter : null}
-          {isWide && !cachee ? phrase : null}
-          <Box key="titre" flexShrink={0} marginRight={1}><Text color={TEXT} bold>SKILLS</Text></Box>
-          <Box key="champ" width={isWide ? '50%' : '70%'} marginRight={1}>
-            <Input key={n ? `q${n}` : 'q'} placeholder="un mot : RGPD, logo, bug, slides, partiel…" submitLabel="⌕"
-              onInput={v => { void update($, query, () => v) }}
-              onSubmit={v => { void update($, query, () => v) }} />
+        {ouvert ? (
+          <Box flexDirection="row" flexWrap="wrap" alignItems="center">
+            {isWide && !cachee ? contexte : null}
+            {isWide && !cachee ? boutonCompacter : null}
+            {isWide && !cachee ? phrase : null}
+            {champ}
           </Box>
-          {enCherche ? <Button key="vider" label="Effacer" onPress={vider} /> : null}
-        </Box>
+        ) : null}
         {conseils.length ? <Text color={TEXT} bold>RECOMMANDÉ pour ton message</Text> : null}
         {enCherche && !resultats.length ? <Text color={YELLOW}>Rien pour « {q.trim()} » · essaie : relire, jeu, cours, site…</Text> : null}
         {resultats.map(r => (

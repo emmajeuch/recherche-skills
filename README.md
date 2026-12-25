@@ -7,7 +7,7 @@ A Claude Code mod that puts one band above the prompt:
 - **WARM / COLD:** the state of the prompt cache, the estimated price of the next message, and a small animated Claude that freezes when the cache does.
 - **SKILLS:** type a word or a theme ("pdf", "logo", "my code crashes") to find a skill or an agent.
 - **RECOMMANDÉ:** as you type, the band compares your message and the conversation with your skills and agents, and recommends up to three of your skills or agents, each with the words that led to it. No model call, no tokens.
-- **Hide / Show:** fold the gauges and the cache card into one line; the search and the recommendations stay. `/barre-emma` does the same.
+- **Hide / Show:** fold everything into one line, with the search next to WARM / COLD; recommendations appear below it. `/barre-emma` does the same.
 
 Click a skill or an agent, found or recommended, and it is written in the prompt box in front of your message (`/name` for a skill that is a command, `utilise l'agent name` for an agent). You still press Enter yourself.
 
