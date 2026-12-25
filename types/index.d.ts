@@ -13,12 +13,6 @@ export type Fold = { mode: 'warm' | 'cold'; open: boolean }
 /** Où en est la compaction demandée depuis la bande, et la phrase à afficher. */
 export type Compaction = { etat: 'cours' | 'fait' | 'echec'; texte: string }
 
-/** Un skill ou un agent conseillé, et pourquoi. */
-export type Conseil = { nom: string; type: 'skill' | 'agent'; pourquoi: string }
-
-/** Le conseil du modèle pour un message : le message analysé, où ça en est, ce qui est conseillé. */
-export type Recommandation = { pour: string; etat: 'cours' | 'fait' | 'echec'; choix: Conseil[] }
-
 declare module 'claude-code' {
   interface PluginState {
     'barre-emma': {
@@ -28,7 +22,6 @@ declare module 'claude-code' {
       compaction: Compaction | null
       query: string
       draft: string
-      reco: Recommandation | null
       isHidden: boolean
       vidages: number
     }

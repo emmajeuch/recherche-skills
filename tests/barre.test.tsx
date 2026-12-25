@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { extrait, lireChoix } from '../hooks/recommandation'
+import { recommander } from '../hooks/recommandation'
 import { consignes, couleurContexte, duree, milliers, projection } from '../hooks/calculs'
 
 type Corps = Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>
@@ -207,83 +207,52 @@ test('recherche : skill par commande, agent, synonyme, rien, Effacer', OPTS, asy
 // ---------- Recommandation ----------
 
 const taper = ($: Moteur, text: string) => ($.prompt as unknown as { change: (e: unknown) => Promise<unknown> }).change({ text, origin: { kind: 'composer' } })
-const reponse = (texte: string) => () => ({ isAnswered: true, text: texte, usage: {}, model: 'haiku' })
+const CONV = 'je prépare mon partiel de finance'
 const PRET = 'aide-moi à préparer demain'
 
-test('choix du modèle : seulement ce qui est dans la liste, sans doublon ; illisible : null', () => {
-  const liste = ['a', 'b', 'c', 'd'].map(nom => ({ nom, type: 'skill' as const, usage: '', quand: '', ou: '', commande: true }))
-  expect(lireChoix('```json\n{"choix":[{"n":1,"pourquoi":"x"},{"n":1,"pourquoi":"y"},{"n":99,"pourquoi":"z"},{"n":"2"},null]}\n```', liste)).toEqual([{ nom: 'b', type: 'skill', pourquoi: 'x' }])
-  expect(lireChoix('{"choix":[{"n":0},{"n":1},{"n":2},{"n":3}]}', liste)?.length).toBe(3)
-  expect(lireChoix('{"choix":[]}', liste)).toEqual([])
-  expect(lireChoix('désolé', liste)).toBeNull()
-  expect(lireChoix('{"autre":1}', liste)).toBeNull()
-  expect(extrait([{ role: 'user', text: ' ' }, { role: 'user', text: 'a\nb' }])).toBe('Personne : a b')
+test('recommander : mot parlant, conversation si le message est vague, silence sinon', () => {
+  const e = (nom: string, usage: string, quand = '', ou = 'Partout') => ({ nom, type: 'skill' as const, usage, quand, ou, commande: false })
+  const liste = [
+    e('revisions', 'Fiches et révisions', 'un partiel'), e('logo-design', 'Logo et favicon', 'une icône'),
+    e('slides', 'Présentations en page web', 'un oral'), e('vieux-logo', 'Logo', '', '**Retiré le 12/11**'),
+    e('pixelfx', 'Effets de pixel art, laisse des traces', 'un jeu'), e('research', 'Enquêter sur des sources', 'chercher des faits'),
+    ...['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10'].map(n => e(n, `outil ${n}`)),
+  ]
+  const noms = (m: string, conv = '') => recommander(liste, m, conv).map(x => x.nom)
+  expect(noms('il me faut des diapos pour lundi')).toEqual(['slides']) // synonyme
+  expect(noms('dessine-moi une favicon')).toEqual(['logo-design']) // et pas le skill retiré
+  expect(noms('aide-moi à préparer demain', CONV)).toEqual(['revisions'])
+  expect(noms('merci beaucoup, à demain', CONV)).toEqual([]) // pas une demande
+  expect(noms('non, laisse comme ça')).toEqual([]) // mot rare, mais qui ne mène à rien
+  expect(noms('le travail est en cours, attends')).toEqual([])
+  expect(noms('/slides il me faut des diapos')).toEqual([]) // déjà écrit
 })
 
-test('recommandation : lit le message et la conversation, et un clic l\'écrit devant le message', OPTS, async ($, on) => {
-  const { vu, horloge } = moteur(on, { modele: reponse('{"choix":[{"n":2,"pourquoi":"tu révises la finance"}]}'), brouillon: PRET })
+test('recommandation : suit le message et la conversation sans appeler de modèle, un clic l\'écrit', OPTS, async ($, on) => {
+  const { vu } = moteur(on, { brouillon: PRET })
   await demarrer($, null)
   const b = await $.ui.mount({ ...BANDE, surface: 'desktop' })
-  await taper($, 'aide-moi à pré')
-  await horloge.advance(500)
+  expect(await b.find({ text: /RECOMMANDÉ/ })).toBeUndefined()
+  await taper($, 'vérifie le RGPD de mon site')
+  expect(await b.find({ key: 'r-skill-eu-web-compliance' })).toBeDefined()
+  expect(await b.find({ text: /ton message : .*« rgpd »/ })).toBeDefined()
   await taper($, PRET)
-  await horloge.advance(1400)
-  expect(vu.demandes).toEqual([]) // pas pendant la frappe
-  await horloge.advance(200)
-  expect(vu.demandes.length).toBe(1)
-  expect(vu.demandes[0]).toContain(PRET)
-  expect(vu.demandes[0]).toContain('partiel de finance')
-  expect(vu.demandes[0]).toContain('2. agent cours')
-  expect(await b.find({ text: /RECOMMANDÉ/ })).toBeDefined()
-  expect(await b.find({ text: /tu révises la finance/ })).toBeDefined()
+  expect(await b.find({ text: /la conversation : « partiel »/ })).toBeDefined()
   await b.press({ key: 'r-agent-cours' })
   expect(vu.remplis).toEqual([`utilise l'agent cours ${PRET}`])
-  await taper($, `utilise l'agent cours ${PRET}`) // l'écriture de la bande ne relance rien
-  await horloge.advance(5000)
-  expect(vu.demandes.length).toBe(1)
-  expect(await b.find({ text: /RECOMMANDÉ/ })).toBeDefined()
   await taper($, '') // envoyé
   expect(await b.find({ text: /RECOMMANDÉ/ })).toBeUndefined()
+  expect(vu.demandes).toEqual([])
   await b.unmount()
 })
 
-test('recommandation : rien d\'utile, puis panne : les mots du brouillon prennent le relais', OPTS, async ($, on) => {
-  let texte = '{"choix":[]}'
-  const { horloge } = moteur(on, { modele: () => reponse(texte)() })
+test('recommandation coupée dans les réglages', { options: { ...OPTS.options, recommandations: false } }, async ($, on) => {
+  moteur(on)
   await demarrer($, null)
   const b = await $.ui.mount({ ...BANDE, surface: 'desktop' })
   await taper($, 'vérifie le RGPD de mon site')
-  await horloge.advance(2000)
-  expect(await b.find({ text: /Aucun skill/ })).toBeDefined()
-  texte = 'panne'
-  await taper($, 'le RGPD de ce site, encore')
-  await horloge.advance(2000)
-  expect(await b.find({ text: /D'après ce que tu écris/ })).toBeDefined()
-  expect(await b.find({ key: 'r-skill-eu-web-compliance' })).toBeDefined()
+  expect(await b.find({ text: /RECOMMANDÉ/ })).toBeUndefined()
   await b.unmount()
-})
-
-test('recommandation : aucun appel pour un message court, une commande, une bande repliée', OPTS, async ($, on) => {
-  const { vu, horloge } = moteur(on)
-  await demarrer($, null)
-  await taper($, 'ok merci')
-  await horloge.advance(3000)
-  await taper($, '/cours aide-moi à réviser')
-  await horloge.advance(3000)
-  const b = await $.ui.mount({ ...BANDE, surface: 'desktop' })
-  await b.press({ key: 'bascule' })
-  await taper($, PRET)
-  await horloge.advance(3000)
-  expect(vu.demandes).toEqual([])
-  await b.unmount()
-})
-
-test('recommandation coupée dans les réglages : aucun appel', { options: { ...OPTS.options, recommandations: false } }, async ($, on) => {
-  const { vu, horloge } = moteur(on)
-  await demarrer($, null)
-  await taper($, PRET)
-  await horloge.advance(3000)
-  expect(vu.demandes).toEqual([])
 })
 
 // ---------- Projection et Compacter ----------

@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { CacheFacts, Compaction, Conseil, Fold, Recommandation, Window } from '../types'
+import type { CacheFacts, Compaction, Fold, Window } from '../types'
 import {
   BG, EMPTY, HUE, INK, MUTED, ORANGE, ROBO_SIZE, TEXT, TTL_MIN, TTL_MS, WORD, YELLOW,
   bandPx, cardSvg, chipSvg, costOf, familyOf, fmtIdle, kindOf, mineModel, roboSvg, usd,
@@ -10,12 +10,13 @@ import type { CacheView } from './cache-art'
 import { AMBRE, COMPACTER_DES, GARDE_TOKENS, ROUGE, VERT, consignes, couleurContexte, duree, milliers, projection } from './calculs'
 import { chercher, norm, obtenir, oublierIndex } from './recherche'
 import type { Entree, Reglages } from './recherche'
-import { MIN_LETTRES, PAUSE_MS, recommander } from './recommandation'
+import { lireConversation, oublierConversation, recommander } from './recommandation'
+import type { Conseil } from './recommandation'
 
 // Une seule bande : ribbon (limites, cache ; par Jay E, MIT), recherche-skills, et quatre ajouts :
 // la jauge de contexte avec son bouton Compacter, la projection sur la limite de 5 h, la question
-// avant un message envoyé sur un cache froid, et la recommandation de skills et d'agents. Deux appels
-// à un modèle : la recommandation (Haiku, à chaque pause dans la frappe) et Compacter (au clic).
+// avant un message envoyé sur un cache froid, et la recommandation de skills et d'agents,
+// calculée sur place. Un seul appel à un modèle : Compacter, au clic.
 
 const CELLS = 10
 const LOW_AT = 15
@@ -29,7 +30,6 @@ const fold = atom({ plugin: 'barre-emma', key: 'fold' } as const, null as Fold |
 const compaction = atom({ plugin: 'barre-emma', key: 'compaction' } as const, null as Compaction | null)
 const query = atom({ plugin: 'barre-emma', key: 'query' } as const, '')
 const draft = atom({ plugin: 'barre-emma', key: 'draft' } as const, '')
-const reco = atom({ plugin: 'barre-emma', key: 'reco' } as const, null as Recommandation | null)
 const isHidden = atom({ plugin: 'barre-emma', key: 'isHidden' } as const, false)
 // Change à chaque « Effacer » : le champ est redessiné vide sous une nouvelle clé.
 const vidages = atom({ plugin: 'barre-emma', key: 'vidages' } as const, 0)
@@ -109,33 +109,6 @@ const compacter = async ($: EngineInterface, brouillon: string): Promise<void> =
   await update($, compaction, () => fin)
 }
 
-let minuterie: { cancel: () => void } | null = null
-let demande: AbortController | null = null
-
-/** Oublie la demande prévue et coupe celle qui court. */
-const arreter = (): void => {
-  minuterie?.cancel()
-  minuterie = null
-  demande?.abort()
-  demande = null
-}
-
-/** Demande un conseil pour ce message et le range, sauf si le message a changé entre-temps. */
-const conseiller = async ($: EngineInterface, reglages: Reglages, pour: string): Promise<void> => {
-  const moi = new AbortController()
-  demande = moi
-  const attente: Recommandation = { pour, etat: 'cours', choix: [] }
-  await update($, reco, () => attente)
-  let choix: Conseil[] | null = null
-  try {
-    choix = await recommander($, await obtenir($, reglages), pour, moi.signal)
-  } catch { /* pas de conseil : la recherche par mots reste */ }
-  if (demande !== moi) return
-  demande = null
-  const fin: Recommandation = { pour, etat: choix ? 'fait' : 'echec', choix: choix ?? [] }
-  await update($, reco, () => fin)
-}
-
 const ENVOYER = 'Envoyer quand même'
 const COMPACTER = "Compacter d'abord"
 const ANNULER = 'Annuler'
@@ -148,8 +121,6 @@ export const register: Register = (on, options) => {
     agents: String(options.agents_catalogue ?? '').trim(),
   }
   const conseille = options.recommandations !== false
-  // Ce que la bande vient d'écrire elle-même dans la saisie : pas un nouveau message à analyser.
-  let ecrit: string | null = null
 
   // Question fermée sans réponse : le même message renvoyé passe sans la reposer.
   let laisserPasser: string | null = null
@@ -183,6 +154,7 @@ export const register: Register = (on, options) => {
   // Une session reprise sait depuis combien de temps elle dort et sa taille.
   on('classic.SessionStart', async ($, e, next) => {
     const r = await next(e)
+    oublierConversation()
     if (e.source === 'clear' || e.source === 'compact') {
       await update($, cache, () => null)
       await update($, fold, () => null)
@@ -210,6 +182,7 @@ export const register: Register = (on, options) => {
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
     if (e.agentId) return r
+    oublierConversation()
     const now = await $.clock.now()
     const c = await read($, cache)
     const lastAt = !c || now - c.lastAt > e.durationMs ? now : c.lastAt
@@ -221,15 +194,6 @@ export const register: Register = (on, options) => {
   on('prompt.change', async ($, e, next) => {
     const r = await next(e)
     if (norm(e.text).trim() !== norm(await read($, draft)).trim()) await update($, draft, () => e.text)
-    const pour = e.text.trim()
-    const vu = await read($, reco)
-    if (pour === ecrit || (vu && vu.pour === pour)) return r
-    arreter()
-    // Le message a été envoyé, effacé ou refait : le conseil ne parle plus de lui.
-    if (vu && (vu.etat === 'cours' || !pour.includes(vu.pour))) await update($, reco, () => null)
-    if (conseille && pour.length >= MIN_LETTRES && !pour.startsWith('/') && !(await read($, isHidden))) {
-      minuterie = $.clock.after(PAUSE_MS, () => void conseiller($, reglages, pour))
-    }
     return r
   })
 
@@ -496,16 +460,10 @@ export const register: Register = (on, options) => {
       const liste = await obtenir($, reglages).catch(() => []) // sans liste, les jauges restent
       const q = await read($, query)
       const enCherche = q.trim().length > 0
-      const avis = enCherche ? null : await read($, reco)
-      // Le conseil du modèle, sinon (en attente ou en panne) les mots du brouillon.
-      const conseils = avis?.etat === 'fait'
-        ? avis.choix.flatMap(c => {
-            const e = liste.find(x => x.nom === c.nom && x.type === c.type)
-            return e ? [{ ...e, pourquoi: c.pourquoi }] : []
-          })
-        : null
-      const resultats: (Entree & { pourquoi?: string })[] =
-        conseils ?? (enCherche ? chercher(liste, q, 6) : chercher(liste, await read($, draft), 3))
+      const conseils = !enCherche && conseille
+        ? recommander(liste, await read($, draft), await lireConversation($).catch(() => ''))
+        : []
+      const resultats: (Entree & Partial<Conseil>)[] = enCherche ? chercher(liste, q, 6) : conseils
       const n = await read($, vidages)
       const largeur = Math.max(30, columns - 8)
       const titre = (r: Entree) => (r.type === 'agent' ? `agent ${r.nom}` : r.commande ? `/${r.nom}` : r.nom)
@@ -516,7 +474,6 @@ export const register: Register = (on, options) => {
         if (dedans === nom || dedans.startsWith(`${nom} `)) return
         // Déjà une commande en tête : une deuxième devant elle la casserait.
         if (dedans.startsWith('/')) return void (await $.prompt.fill({ text: `${dedans} ${nom} `, mode: 'replace' }))
-        ecrit = `${nom} ${dedans}`.trim()
         await $.prompt.fill({ text: `${nom} ${dedans}`, mode: 'replace' })
       }
       // Champ non contrôlé : on ne lui renvoie jamais `value`, sinon un redessin en retard
@@ -536,9 +493,7 @@ export const register: Register = (on, options) => {
             </Box>
             {enCherche ? <Button key="vider" label="Effacer" onPress={vider} /> : null}
           </Box>
-          {conseils ? <Text color={conseils.length ? TEXT : MUTED} bold={conseils.length > 0}>{conseils.length ? 'RECOMMANDÉ pour ton message' : 'Aucun skill ni agent utile pour ce message.'}</Text> : null}
-          {avis?.etat === 'cours' ? <Text color={MUTED}>Je lis ton message et la conversation…</Text> : null}
-          {!enCherche && !conseils && resultats.length ? <Text color={MUTED}>D'après ce que tu écris :</Text> : null}
+          {conseils.length ? <Text color={TEXT} bold>RECOMMANDÉ pour ton message</Text> : null}
           {enCherche && !resultats.length ? <Text color={YELLOW}>Rien pour « {q.trim()} » · essaie : relire, jeu, cours, site…</Text> : null}
           {resultats.map(r => (
             <Box key={`${r.type}-${r.nom}`} flexDirection="row" gap={1} alignItems="flex-start" marginTop={1}>

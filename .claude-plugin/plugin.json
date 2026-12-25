@@ -1,6 +1,6 @@
 {
   "name": "barre-emma",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Une seule bande au-dessus de la saisie : limites 5 h et 7 j, contexte, cache, recherche de skills et d'agents, et recommandation d'après ton message et la conversation.",
   "types": "./types/index.d.ts",
   "author": {
@@ -23,7 +23,7 @@
     "recommandations": {
       "type": "boolean",
       "title": "Recommendations",
-      "description": "When you pause while typing, Haiku reads your draft and the end of the conversation and recommends up to three of your skills or agents. Uses a little of your plan each time. Off: only word matching, no model call.",
+      "description": "As you type, recommends up to three of your skills or agents from the words of your draft and of your last messages. Computed on your computer: no model call, no tokens. Off: only the search field.",
       "default": true
     }
   },

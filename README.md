@@ -6,7 +6,7 @@ A Claude Code mod that puts one band above the prompt:
 - **CTX:** how full the conversation is, with a **Compacter** button from 70 %.
 - **WARM / COLD:** the state of the prompt cache, the estimated price of the next message, and a small animated Claude that freezes when the cache does.
 - **SKILLS:** type a word or a theme ("pdf", "logo", "my code crashes") to find a skill or an agent.
-- **RECOMMANDÉ:** pause while you type, and the band reads your message and the end of the conversation, then recommends up to three of your skills or agents, each with a reason.
+- **RECOMMANDÉ:** as you type, the band compares your message and the conversation with your skills and agents, and recommends up to three of your skills or agents, each with the words that led to it. No model call, no tokens.
 - **Hide / Show:** fold the band down to its gauges. `/barre-emma` does the same for the search.
 
 Click a skill or an agent, found or recommended, and it is written in the prompt box in front of your message (`/name` for a skill that is a command, `utilise l'agent name` for an agent). You still press Enter yourself.
@@ -31,11 +31,11 @@ In the desktop app: click + next to the prompt box, then Plugins, Add marketplac
 
 If you had `recherche-skills`, uninstall it first: `claude plugin uninstall recherche-skills`.
 
-## Recommendations: what they read and cost
+## Recommendations: how they work
 
-After a pause of a second and a half, on a message of 12 characters or more, the mod asks Haiku once. It sends your draft, up to ten recent messages (600 characters each) and the list of your skills and agents, through your own Claude Code session. Each request uses a little of your plan. While it waits, or if it fails, the band shows matches on the words of your draft instead.
+Everything is computed on your computer, so a recommendation costs no tokens. The mod looks at the words of your draft: the rarer a word is in your list of skills and agents, the more it counts. It knows word families and common synonyms, mostly in French ("diapo" leads to slides, "partiel" to revision). Your last five messages count less; they decide when the draft is a vague request such as "aide-moi à préparer demain".
 
-No request is made for a slash command or while the band is hidden. To turn recommendations off, set `recommandations` to `false`.
+It matches words, not meaning. When nothing clearly fits, the band stays empty. To teach it a word, add a line to `THEMES` in `hooks/recommandation.ts`. To turn recommendations off, set `recommandations` to `false`.
 
 ## Settings
 
@@ -43,7 +43,7 @@ In `/config`, or in `settings.json` under `pluginConfigs["barre-emma@recherche-s
 
 | Setting | What it does |
 |---|---|
-| `recommandations` | `true` by default. `false`: no model call, only word matching. |
+| `recommandations` | `true` by default. `false`: only the search field. |
 | `skills_catalogue` | Path to a Markdown file that describes your skills in your own words. Without it, the mod reads each `SKILL.md` in `~/.claude/skills`. |
 | `agents_catalogue` | The same for agents. Those in `~/.claude/agents` and in the project's `.claude/agents` are always included. |
 
@@ -80,6 +80,6 @@ MIT, see `LICENSE`. The gauges and the cache drawings come from [ribbon](https:/
 
 ## En bref (français)
 
-Une seule bande au-dessus de la saisie : tes limites 5 h et 7 jours, le contexte, l'état du cache avec le petit Claude, la recherche d'un skill ou d'un agent, et la recommandation. Quand tu fais une pause en écrivant, Haiku lit ton message et la fin de la conversation et te propose jusqu'à trois skills ou agents. Un clic écrit le nom devant ton message ; c'est toi qui envoies. Chaque recommandation consomme un peu de ton forfait ; le réglage `recommandations` la coupe.
+Une seule bande au-dessus de la saisie : tes limites 5 h et 7 jours, le contexte, l'état du cache avec le petit Claude, la recherche d'un skill ou d'un agent, et la recommandation. Pendant que tu écris, la bande compare ton message et la conversation à ta liste et te propose jusqu'à trois skills ou agents, avec les mots qui l'y ont menée. Le calcul se fait sur ton ordinateur, sans aucun token. Un clic écrit le nom devant ton message ; c'est toi qui envoies. Le réglage `recommandations` coupe les recommandations.
 
 Installation : `/plugin install barre-emma --marketplace emmajeuch/recherche-skills`.

@@ -48,7 +48,7 @@ const SYNONYMES: Record<string, string[]> = {
   video: ['reel', 'effets'], reel: ['video'], revision: ['cours', 'fiche'], partiel: ['cours', 'revision'],
   histoire: ['ecriture', 'continuite'], chapitre: ['ecriture'], site: ['design', 'interface', 'web'], jeu: ['pixel', 'jeu'],
 }
-const mots = (t: string) => norm(t).split(/[^a-z0-9]+/).filter(m => m.length >= 3 && !VIDES.has(m))
+export const mots = (t: string) => norm(t).split(/[^a-z0-9]+/).filter(m => m.length >= 3 && !VIDES.has(m))
 
 export function chercher(liste: Entree[], q: string, n: number): Entree[] {
   const base = mots(q)
